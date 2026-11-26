@@ -18,12 +18,16 @@ import {
   MessageCircle,
   Heart,
   Ban,
+  Trash2,
+  Hash,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { useTheme } from "@/components/ThemeContext";
+import { useAuth } from "@/components/AuthContext";
 import type {
   AnonymousMessage,
   MyParticipantView,
+  RoomHistoryItem,
   RoomPublic,
 } from "@/lib/types";
 
@@ -32,6 +36,7 @@ export default function RoomPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { theme } = useTheme();
+  const { user } = useAuth();
   const roomId = params.id;
 
   const [room, setRoom] = useState<RoomPublic | null>(null);
@@ -39,10 +44,12 @@ export default function RoomPage() {
   const [isOrganizer, setIsOrganizer] = useState(false);
   const [token, setToken] = useState<string>("");
   const [orgToken, setOrgToken] = useState<string>("");
+  const [tokensReady, setTokensReady] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
 
   // Join form
   const [joinName, setJoinName] = useState("");
@@ -58,10 +65,8 @@ export default function RoomPage() {
   const [savingWish, setSavingWish] = useState(false);
   const [savedWish, setSavedWish] = useState(false);
 
-  // Draw
+  // Draw & reveal
   const [drawing, setDrawing] = useState(false);
-
-  // Reveal local animation state
   const [revealing, setRevealing] = useState(false);
 
   // Anonymous chat
@@ -71,6 +76,12 @@ export default function RoomPage() {
   const [messages, setMessages] = useState<AnonymousMessage[]>([]);
   const [msgText, setMsgText] = useState("");
   const [sendingMsg, setSendingMsg] = useState(false);
+
+  useEffect(() => {
+    if (user && !joinName) {
+      setJoinName(user.displayName);
+    }
+  }, [user, joinName]);
 
   useEffect(() => {
     const urlToken = searchParams.get("token");
@@ -86,9 +97,47 @@ export default function RoomPage() {
 
     setToken(storedToken);
     setOrgToken(storedOrg);
+    setTokensReady(true);
   }, [roomId, searchParams]);
 
+  const saveLocalHistory = useCallback(
+    (
+      r: RoomPublic,
+      hasOrg: boolean,
+      pToken: string,
+      oToken: string
+    ) => {
+      try {
+        const raw = localStorage.getItem("santa-local-history");
+        const list: RoomHistoryItem[] = raw ? JSON.parse(raw) : [];
+        const filtered = list.filter((item) => item.id !== r.id);
+        const role =
+          hasOrg && pToken ? "both" : hasOrg ? "organizer" : "participant";
+        const entry: RoomHistoryItem = {
+          id: r.id,
+          title: r.title,
+          budget: r.budget,
+          exchangeDate: r.exchangeDate,
+          status: r.status,
+          participantCount: r.participantCount,
+          role,
+          organizerToken: oToken || undefined,
+          participantToken: pToken || undefined,
+          createdAt: r.createdAt,
+        };
+        localStorage.setItem(
+          "santa-local-history",
+          JSON.stringify([entry, ...filtered].slice(0, 15))
+        );
+      } catch {
+        // ignore storage quota
+      }
+    },
+    []
+  );
+
   const fetchRoom = useCallback(async () => {
+    if (!tokensReady) return;
     try {
       const qs = new URLSearchParams();
       if (token) qs.set("token", token);
@@ -103,28 +152,45 @@ export default function RoomPage() {
       setRoom(data.room);
       setMe(data.me);
       setIsOrganizer(Boolean(data.isOrganizer));
+      if (data.organizerToken) {
+        setOrgToken(data.organizerToken);
+        localStorage.setItem(`santa-org-${roomId}`, data.organizerToken);
+      }
+      if (data.me?.secretToken && !token) {
+        setToken(data.me.secretToken);
+        localStorage.setItem(`santa-token-${roomId}`, data.me.secretToken);
+      }
       if (data.me) {
         setEditWishlist(data.me.wishlist);
         setEditAnti(data.me.antiWishlist);
         setEditRole(data.me.roleOrTeam);
+      }
+      if (data.me || data.isOrganizer) {
+        saveLocalHistory(
+          data.room,
+          Boolean(data.isOrganizer),
+          data.me?.secretToken || token,
+          data.organizerToken || orgToken
+        );
       }
     } catch {
       setError("Ошибка сети");
     } finally {
       setLoading(false);
     }
-  }, [roomId, token, orgToken]);
+  }, [roomId, token, orgToken, tokensReady, saveLocalHistory]);
 
   useEffect(() => {
     fetchRoom();
   }, [fetchRoom]);
 
   const fetchMessages = useCallback(async () => {
-    if (!token || !room || room.status !== "drawn") return;
+    const activeToken = token || me?.secretToken;
+    if (!activeToken || !room || room.status !== "drawn") return;
     try {
       const res = await fetch(
         `/api/rooms/${roomId}/messages?token=${encodeURIComponent(
-          token
+          activeToken
         )}&box=${chatBox}`
       );
       if (res.ok) {
@@ -134,7 +200,7 @@ export default function RoomPage() {
     } catch {
       // ignore polling error
     }
-  }, [roomId, token, room, chatBox]);
+  }, [roomId, token, me, room, chatBox]);
 
   useEffect(() => {
     fetchMessages();
@@ -170,9 +236,21 @@ export default function RoomPage() {
     }
   }
 
+  async function handleRemoveParticipant(participantId: string) {
+    const res = await fetch(`/api/rooms/${roomId}/participants`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ participantId, organizerToken: orgToken }),
+    });
+    if (res.ok) {
+      await fetchRoom();
+    }
+  }
+
   async function handleSaveWishlist(e: React.FormEvent) {
     e.preventDefault();
-    if (!token) return;
+    const activeToken = token || me?.secretToken;
+    if (!activeToken) return;
     setSavingWish(true);
     setSavedWish(false);
     try {
@@ -180,7 +258,7 @@ export default function RoomPage() {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          token,
+          token: activeToken,
           wishlist: editWishlist,
           antiWishlist: editAnti,
           roleOrTeam: editRole,
@@ -197,7 +275,6 @@ export default function RoomPage() {
   }
 
   async function handleDraw() {
-    if (!orgToken) return;
     setDrawing(true);
     setError("");
     try {
@@ -219,13 +296,14 @@ export default function RoomPage() {
   }
 
   async function handleReveal() {
-    if (!token) return;
+    const activeToken = token || me?.secretToken;
+    if (!activeToken) return;
     setRevealing(true);
     confetti({ particleCount: 90, spread: 75, origin: { y: 0.55 } });
     await fetch(`/api/rooms/${roomId}/reveal`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({ token: activeToken }),
     });
     await fetchRoom();
     setRevealing(false);
@@ -233,13 +311,18 @@ export default function RoomPage() {
 
   async function handleSendMessage(e: React.FormEvent) {
     e.preventDefault();
-    if (!msgText.trim() || !token) return;
+    const activeToken = token || me?.secretToken;
+    if (!msgText.trim() || !activeToken) return;
     setSendingMsg(true);
     try {
       const res = await fetch(`/api/rooms/${roomId}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, box: chatBox, text: msgText }),
+        body: JSON.stringify({
+          token: activeToken,
+          box: chatBox,
+          text: msgText,
+        }),
       });
       if (res.ok) {
         setMsgText("");
@@ -255,6 +338,12 @@ export default function RoomPage() {
     navigator.clipboard.writeText(inviteUrl);
     setCopiedInvite(true);
     setTimeout(() => setCopiedInvite(false), 2000);
+  }
+
+  function copyRoomCode() {
+    navigator.clipboard.writeText(roomId);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 2000);
   }
 
   const cardClass =
@@ -328,7 +417,7 @@ export default function RoomPage() {
                     ? "Жеребьёвка проведена"
                     : "Идёт набор участников"}
                 </span>
-                <span className="text-xs opacity-60">ID: {room.id}</span>
+                <span className="text-xs opacity-60">Код: {room.id}</span>
               </div>
 
               <h1
@@ -358,13 +447,37 @@ export default function RoomPage() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={copyInviteLink}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium cursor-pointer transition ${
+                onClick={copyRoomCode}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium cursor-pointer transition ${
                   theme === "cyber"
                     ? "rounded-xl border border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
                     : theme === "bento"
                     ? "rounded-2xl border border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
                     : "rounded-full border border-stone-300 bg-[#FBF9F7] text-stone-800 hover:bg-stone-100"
+                }`}
+              >
+                {copiedCode ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-500" />
+                    <span>Код скопирован</span>
+                  </>
+                ) : (
+                  <>
+                    <Hash className="h-3.5 w-3.5" />
+                    <span>Код: {room.id}</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={copyInviteLink}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium cursor-pointer transition ${
+                  theme === "cyber"
+                    ? "rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+                    : theme === "bento"
+                    ? "rounded-2xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                    : "rounded-full border border-[#B94A3E]/30 bg-[#B94A3E]/10 text-[#B94A3E] hover:bg-[#B94A3E]/15"
                 }`}
               >
                 {copiedInvite ? (
@@ -375,7 +488,7 @@ export default function RoomPage() {
                 ) : (
                   <>
                     <Copy className="h-3.5 w-3.5" />
-                    <span>Пригласить коллег</span>
+                    <span>Скопировать приглашение</span>
                   </>
                 )}
               </button>
@@ -407,26 +520,33 @@ export default function RoomPage() {
                   <h2 className="text-sm font-bold">Панель организатора</h2>
                   <p className="text-xs opacity-75 mt-0.5">
                     {room.status === "open"
-                      ? "Когда все коллеги зайдут по ссылке-приглашению, нажмите кнопку для жеребьёвки."
-                      : "Жеребьёвка завершена! Каждый участник видит свою пару только по личному токену."}
+                      ? "Когда все участники зайдут по приглашению, запустите жеребьёвку."
+                      : "Жеребьёвка завершена! Каждый участник видит только своего получателя."}
                   </p>
                 </div>
               </div>
 
               {room.status === "open" && (
-                <button
-                  type="button"
-                  onClick={handleDraw}
-                  disabled={drawing || room.participantCount < 2}
-                  className={primaryBtnClass}
-                >
-                  <Shuffle className="h-4 w-4" />
-                  <span>
-                    {drawing
-                      ? "Перемешиваем..."
-                      : `Провести жеребьёвку (${room.participantCount})`}
-                  </span>
-                </button>
+                <div className="flex flex-col items-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleDraw}
+                    disabled={drawing || room.participantCount < 2}
+                    className={primaryBtnClass}
+                  >
+                    <Shuffle className="h-4 w-4" />
+                    <span>
+                      {drawing
+                        ? "Перемешиваем..."
+                        : `Провести жеребьёвку (${room.participantCount})`}
+                    </span>
+                  </button>
+                  {room.participantCount < 2 && (
+                    <span className="text-[11px] opacity-70">
+                      Нужно минимум 2 участника — отправьте приглашение выше
+                    </span>
+                  )}
+                </div>
               )}
             </div>
           </section>
@@ -446,27 +566,18 @@ export default function RoomPage() {
                   Присоединиться к игре
                 </h2>
                 <p className="text-xs opacity-70 mb-4">
-                  Без паролей — после входа браузер запомнит ваш секретный ключ.
+                  Введите имя и пожелания к подарку — браузер запомнит ваш вход.
                 </p>
 
                 <form onSubmit={handleJoin} className="space-y-3.5">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <input
-                      type="text"
-                      required
-                      value={joinName}
-                      onChange={(e) => setJoinName(e.target.value)}
-                      placeholder="Ваше имя *"
-                      className={inputClass}
-                    />
-                    <input
-                      type="text"
-                      value={joinRole}
-                      onChange={(e) => setJoinRole(e.target.value)}
-                      placeholder="Команда / роль (Frontend, QA...)"
-                      className={inputClass}
-                    />
-                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={joinName}
+                    onChange={(e) => setJoinName(e.target.value)}
+                    placeholder="Ваше имя *"
+                    className={inputClass}
+                  />
                   <textarea
                     rows={2}
                     value={joinWishlist}
@@ -496,8 +607,8 @@ export default function RoomPage() {
               <section className={cardClass}>
                 <h2 className="text-base font-bold">Жеребьёвка уже прошла</h2>
                 <p className="mt-1 text-sm opacity-75">
-                  Если вы участвуете в этой комнате, откройте её по своей
-                  персональной ссылке с параметром <code>?token=...</code>.
+                  Если вы участвуете в этой комнате, откройте её с того же
+                  браузера или войдите в свой аккаунт.
                 </p>
               </section>
             )}
@@ -680,8 +791,10 @@ export default function RoomPage() {
                   ) : (
                     messages.map((m) => {
                       const isMine =
-                        (chatBox === "to-recipient" && m.senderRole === "santa") ||
-                        (chatBox === "from-santa" && m.senderRole === "recipient");
+                        (chatBox === "to-recipient" &&
+                          m.senderRole === "santa") ||
+                        (chatBox === "from-santa" &&
+                          m.senderRole === "recipient");
                       return (
                         <div
                           key={m.id}
@@ -749,13 +862,6 @@ export default function RoomPage() {
                   )}
                 </div>
                 <form onSubmit={handleSaveWishlist} className="space-y-3">
-                  <input
-                    type="text"
-                    value={editRole}
-                    onChange={(e) => setEditRole(e.target.value)}
-                    placeholder="Роль / команда"
-                    className={inputClass}
-                  />
                   <textarea
                     rows={2}
                     value={editWishlist}
@@ -794,7 +900,7 @@ export default function RoomPage() {
 
               {room.participants.length === 0 ? (
                 <p className="text-xs opacity-60">
-                  Пока никого нет. Отправьте ссылку коллегам!
+                  Пока никого нет. Отправьте приглашение участникам!
                 </p>
               ) : (
                 <ul className="space-y-2.5">
@@ -844,6 +950,18 @@ export default function RoomPage() {
                             Открыл(а)
                           </span>
                         )}
+                        {isOrganizer &&
+                          room.status === "open" &&
+                          me?.id !== p.id && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveParticipant(p.id)}
+                              className="ml-1 rounded-md p-1 opacity-50 hover:text-rose-500 hover:opacity-100 cursor-pointer"
+                              title="Удалить участника"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                       </div>
                     </li>
                   ))}

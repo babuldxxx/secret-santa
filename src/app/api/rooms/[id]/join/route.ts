@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { generateSecretToken, generateShortId } from "@/lib/draw";
 
@@ -21,6 +22,7 @@ export async function POST(
       );
     }
 
+    const user = await getCurrentUser();
     const db = getDb();
     const room = db
       .prepare(`SELECT id, status FROM rooms WHERE id = ?`)
@@ -40,16 +42,33 @@ export async function POST(
       );
     }
 
+    if (user) {
+      const already = db
+        .prepare(
+          `SELECT id, secret_token FROM participants WHERE room_id = ? AND user_id = ?`
+        )
+        .get(id, user.id) as unknown as
+        | { id: string; secret_token: string }
+        | undefined;
+      if (already) {
+        return NextResponse.json({
+          participantId: already.id,
+          secretToken: already.secret_token,
+        });
+      }
+    }
+
     const participantId = generateShortId("p");
     const secretToken = generateSecretToken();
     const now = new Date().toISOString();
 
     db.prepare(
-      `INSERT INTO participants (id, room_id, name, role_or_team, wishlist, anti_wishlist, secret_token, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO participants (id, room_id, user_id, name, role_or_team, wishlist, anti_wishlist, secret_token, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       participantId,
       id,
+      user?.id ?? null,
       name,
       roleOrTeam,
       wishlist,

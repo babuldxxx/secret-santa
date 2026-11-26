@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
 import { getDb, withTransaction } from "@/lib/db";
 import { generateSecretToken, generateShortId } from "@/lib/draw";
 
 export async function POST() {
   try {
+    const user = await getCurrentUser();
     const db = getDb();
     const roomId = generateShortId("demo");
     const organizerToken = generateSecretToken();
@@ -11,33 +13,36 @@ export async function POST() {
 
     const demoPeople = [
       {
-        name: "Артём",
-        role: "Frontend / React",
-        wishlist: "Механическая клавиатура (свитчи tactile), хороший фильтр-кофе или стильный коврик на стол",
+        name: user?.displayName || "Артём",
+        role: "Дизайн",
+        wishlist:
+          "Хороший зерновой кофе, стильная настольная лампа или скетчбук",
         anti: "Кружки и носки",
       },
       {
         name: "Лера",
-        role: "UI/UX Дизайн",
-        wishlist: "Скетчбук с плотной бумагой, ароматическая свеча с запахом хвои или книга про типографику",
+        role: "Маркетинг",
+        wishlist:
+          "Ароматическая свеча с запахом хвои, книга или сертификат в книжный",
         anti: "Сладкое",
       },
       {
         name: "Макс",
-        role: "Backend / Node.js",
-        wishlist: "Термокружка для офиса, настольная игра для компании или подарочный сертификат в Steam",
+        role: "Разработка",
+        wishlist:
+          "Термокружка, настольная игра для компании или коврик на стол",
         anti: "Сувениры-пылесборники",
       },
       {
         name: "Дима",
-        role: "DevOps",
-        wishlist: "Тёплый плед, набор острого соуса или пауэрбанк",
+        role: "Поддержка",
+        wishlist: "Тёплый плед, набор острых соусов или пауэрбанк",
         anti: "Алкоголь",
       },
       {
         name: "Оля",
-        role: "PM / Web-лаборатория",
-        wishlist: "Красивый планер на 2027, зелёный чай улун или сертификат в книжный",
+        role: "Управление проектами",
+        wishlist: "Красивый планер на новый год, зелёный чай улун",
         anti: "Мягкие игрушки",
       },
     ];
@@ -46,20 +51,21 @@ export async function POST() {
 
     withTransaction(db, () => {
       db.prepare(
-        `INSERT INTO rooms (id, title, budget, exchange_date, organizer_token, status, created_at)
-         VALUES (?, ?, ?, ?, ?, 'open', ?)`
+        `INSERT INTO rooms (id, title, budget, exchange_date, organizer_token, owner_user_id, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'open', ?)`
       ).run(
         roomId,
-        "Web-лаборатория: Новый год 2027",
+        "Новогодний обмен подарками",
         "2000 ₽",
         "2026-12-25",
         organizerToken,
+        user?.id ?? null,
         now
       );
 
       const stmt = db.prepare(
-        `INSERT INTO participants (id, room_id, name, role_or_team, wishlist, anti_wishlist, secret_token, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO participants (id, room_id, user_id, name, role_or_team, wishlist, anti_wishlist, secret_token, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
       );
 
       demoPeople.forEach((p, idx) => {
@@ -68,8 +74,9 @@ export async function POST() {
         stmt.run(
           generateShortId("p"),
           roomId,
+          idx === 0 ? (user?.id ?? null) : null,
           p.name,
-          p.role,
+          "",
           p.wishlist,
           p.anti,
           token,

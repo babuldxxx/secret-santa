@@ -1,5 +1,24 @@
 export type ThemeId = "cozy" | "cyber" | "bento";
 
+export interface UserPublic {
+  id: string;
+  username: string;
+  displayName: string;
+}
+
+export interface RoomHistoryItem {
+  id: string;
+  title: string;
+  budget: string;
+  exchangeDate: string;
+  status: "open" | "drawn";
+  participantCount: number;
+  role: "organizer" | "participant" | "both";
+  organizerToken?: string;
+  participantToken?: string;
+  createdAt: string;
+}
+
 export interface RoomPublic {
   id: string;
   title: string;

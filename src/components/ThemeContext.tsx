@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import type { ThemeId } from "@/lib/types";
-import { Sparkles, Terminal, LayoutGrid } from "lucide-react";
+import { Sparkles, Moon, LayoutGrid } from "lucide-react";
 
 interface ThemeContextValue {
   theme: ThemeId;
@@ -33,7 +33,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     theme === "cozy"
       ? "min-h-screen bg-[#FBF9F7] text-[#222222] font-[var(--font-inter)]"
       : theme === "cyber"
-      ? "min-h-screen bg-[#090D16] text-slate-100 cyber-grid font-[var(--font-mono)]"
+      ? "min-h-screen bg-[#090D16] text-slate-100 cyber-grid font-[var(--font-inter)]"
       : "min-h-screen bg-[#F2F4F8] text-slate-900 font-[var(--font-jakarta)]";
 
   return (
@@ -51,8 +51,8 @@ export function ThemeSwitcher() {
   const { theme, setTheme } = useTheme();
 
   const options: { id: ThemeId; label: string; icon: React.ReactNode }[] = [
-    { id: "cozy", label: "Cozy", icon: <Sparkles className="w-3.5 h-3.5" /> },
-    { id: "cyber", label: "Web-Lab", icon: <Terminal className="w-3.5 h-3.5" /> },
+    { id: "cozy", label: "Уютный", icon: <Sparkles className="w-3.5 h-3.5" /> },
+    { id: "cyber", label: "Тёмный", icon: <Moon className="w-3.5 h-3.5" /> },
     { id: "bento", label: "Bento", icon: <LayoutGrid className="w-3.5 h-3.5" /> },
   ];
 
@@ -64,7 +64,7 @@ export function ThemeSwitcher() {
       : "inline-flex items-center gap-1 p-1 rounded-full bg-stone-200/70 border border-stone-300/60";
 
   return (
-    <div className={containerClass} role="group" aria-label="Выбор дизайна">
+    <div className={containerClass} role="group" aria-label="Выбор оформления">
       {options.map((opt) => {
         const active = theme === opt.id;
         let btnClass =

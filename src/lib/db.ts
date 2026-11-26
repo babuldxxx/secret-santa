@@ -9,6 +9,20 @@ declare global {
   var __santaDb: DatabaseSync | undefined;
 }
 
+function ensureColumn(
+  db: DatabaseSync,
+  table: string,
+  column: string,
+  definition: string
+) {
+  const cols = db
+    .prepare(`PRAGMA table_info(${table})`)
+    .all() as unknown as { name: string }[];
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
 function createDatabase(): DatabaseSync {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -19,12 +33,28 @@ function createDatabase(): DatabaseSync {
   db.exec("PRAGMA foreign_keys = ON;");
 
   db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      username TEXT NOT NULL UNIQUE,
+      display_name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      token TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS rooms (
       id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
       budget TEXT NOT NULL,
       exchange_date TEXT NOT NULL,
       organizer_token TEXT NOT NULL,
+      owner_user_id TEXT DEFAULT NULL,
       status TEXT NOT NULL DEFAULT 'open',
       created_at TEXT NOT NULL
     );
@@ -32,6 +62,7 @@ function createDatabase(): DatabaseSync {
     CREATE TABLE IF NOT EXISTS participants (
       id TEXT PRIMARY KEY,
       room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      user_id TEXT DEFAULT NULL,
       name TEXT NOT NULL,
       role_or_team TEXT NOT NULL DEFAULT '',
       wishlist TEXT NOT NULL DEFAULT '',
@@ -52,6 +83,9 @@ function createDatabase(): DatabaseSync {
       created_at TEXT NOT NULL
     );
   `);
+
+  ensureColumn(db, "rooms", "owner_user_id", "TEXT DEFAULT NULL");
+  ensureColumn(db, "participants", "user_id", "TEXT DEFAULT NULL");
 
   return db;
 }

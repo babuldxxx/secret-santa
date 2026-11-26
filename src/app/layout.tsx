@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeContext";
+import { AuthProvider } from "@/components/AuthContext";
 
 export const metadata: Metadata = {
-  title: "Тайный Санта — Web-лаборатория",
-  description: "Удобный и приватный Тайный Санта для команды Web-лаборатории",
+  title: "Тайный Санта — обмен подарками для команды и друзей",
+  description:
+    "Удобный сервис для проведения Тайного Санты: жеребьёвка, вишлисты, анонимный чат и история комнат",
 };
 
 export default function RootLayout({
@@ -15,7 +17,9 @@ export default function RootLayout({
   return (
     <html lang="ru">
       <body>
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          <AuthProvider>{children}</AuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import type { MyParticipantView, RoomPublic } from "@/lib/types";
 
@@ -8,6 +9,7 @@ interface RoomRow {
   budget: string;
   exchange_date: string;
   organizer_token: string;
+  owner_user_id: string | null;
   status: "open" | "drawn";
   created_at: string;
 }
@@ -15,6 +17,7 @@ interface RoomRow {
 interface ParticipantRow {
   id: string;
   room_id: string;
+  user_id: string | null;
   name: string;
   role_or_team: string;
   wishlist: string;
@@ -35,6 +38,7 @@ export async function GET(
     const token = url.searchParams.get("token");
     const orgToken = url.searchParams.get("org");
 
+    const user = await getCurrentUser();
     const db = getDb();
     const room = db
       .prepare(`SELECT * FROM rooms WHERE id = ?`)
@@ -70,41 +74,48 @@ export async function GET(
       })),
     };
 
-    let me: MyParticipantView | null = null;
-    if (token) {
-      const found = rows.find((p) => p.secret_token === token);
-      if (found) {
-        const target = found.assigned_to_id
-          ? rows.find((p) => p.id === found.assigned_to_id) ?? null
-          : null;
+    const found = token
+      ? rows.find((p) => p.secret_token === token)
+      : user
+      ? rows.find((p) => p.user_id === user.id)
+      : undefined;
 
-        me = {
-          id: found.id,
-          name: found.name,
-          roleOrTeam: found.role_or_team,
-          wishlist: found.wishlist,
-          antiWishlist: found.anti_wishlist,
-          secretToken: found.secret_token,
-          hasRevealed: Boolean(found.has_revealed),
-          assignedTo: target
-            ? {
-                id: target.id,
-                name: target.name,
-                roleOrTeam: target.role_or_team,
-                wishlist: target.wishlist,
-                antiWishlist: target.anti_wishlist,
-              }
-            : null,
-        };
-      }
+    let me: MyParticipantView | null = null;
+    if (found) {
+      const target = found.assigned_to_id
+        ? rows.find((p) => p.id === found.assigned_to_id) ?? null
+        : null;
+
+      me = {
+        id: found.id,
+        name: found.name,
+        roleOrTeam: found.role_or_team,
+        wishlist: found.wishlist,
+        antiWishlist: found.anti_wishlist,
+        secretToken: found.secret_token,
+        hasRevealed: Boolean(found.has_revealed),
+        assignedTo: target
+          ? {
+              id: target.id,
+              name: target.name,
+              roleOrTeam: target.role_or_team,
+              wishlist: target.wishlist,
+              antiWishlist: target.anti_wishlist,
+            }
+          : null,
+      };
     }
 
-    const isOrganizer = Boolean(orgToken && orgToken === room.organizer_token);
+    const isOrganizer = Boolean(
+      (orgToken && orgToken === room.organizer_token) ||
+        (user && room.owner_user_id === user.id)
+    );
 
     return NextResponse.json({
       room: publicRoom,
       me,
       isOrganizer,
+      organizerToken: isOrganizer ? room.organizer_token : undefined,
     });
   } catch (error) {
     console.error("GET /api/rooms/[id] error:", error);

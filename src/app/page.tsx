@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
@@ -11,40 +12,86 @@ import {
   Shuffle,
   Rocket,
   KeyRound,
+  History,
+  Users,
+  Wallet,
+  Calendar,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { useTheme } from "@/components/ThemeContext";
+import { useAuth } from "@/components/AuthContext";
+import type { RoomHistoryItem } from "@/lib/types";
 
 export default function HomePage() {
   const router = useRouter();
   const { theme } = useTheme();
+  const { user, openAuthModal } = useAuth();
 
-  const [title, setTitle] = useState("Web-лаборатория: Тайный Санта");
-  const [budget, setBudget] = useState("1500 ₽");
+  const [title, setTitle] = useState("Новогодний обмен подарками");
+  const [budgetAmount, setBudgetAmount] = useState("1500");
   const [exchangeDate, setExchangeDate] = useState("2026-12-25");
   const [organizerName, setOrganizerName] = useState("");
-  const [organizerRole, setOrganizerRole] = useState("");
   const [organizerWishlist, setOrganizerWishlist] = useState("");
-  const [joinCode, setJoinCode] = useState("");
+  const [joinInput, setJoinInput] = useState("");
+
+  const [historyRooms, setHistoryRooms] = useState<RoomHistoryItem[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (user && !organizerName) {
+      setOrganizerName(user.displayName);
+    }
+  }, [user, organizerName]);
+
+  const loadHistory = useCallback(async () => {
+    if (!user) {
+      try {
+        const raw = localStorage.getItem("santa-local-history");
+        if (raw) {
+          setHistoryRooms(JSON.parse(raw));
+        } else {
+          setHistoryRooms([]);
+        }
+      } catch {
+        setHistoryRooms([]);
+      }
+      return;
+    }
+
+    setLoadingHistory(true);
+    try {
+      const res = await fetch("/api/history");
+      if (res.ok) {
+        const data = await res.json();
+        setHistoryRooms(data.rooms || []);
+      }
+    } finally {
+      setLoadingHistory(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     setLoading(true);
     try {
+      const cleanAmount = budgetAmount.replace(/₽/g, "").trim() || "1500";
       const res = await fetch("/api/rooms", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title,
-          budget,
+          budget: `${cleanAmount} ₽`,
           exchangeDate,
           organizerName,
-          organizerRole,
           organizerWishlist,
         }),
       });
@@ -75,7 +122,7 @@ export default function HomePage() {
       const res = await fetch("/api/demo", { method: "POST" });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Ошибка демо");
+        setError(data.error || "Ошибка запуска демо");
         return;
       }
       localStorage.setItem(`santa-org-${data.roomId}`, data.organizerToken);
@@ -92,9 +139,22 @@ export default function HomePage() {
 
   function handleJoinByCode(e: React.FormEvent) {
     e.preventDefault();
-    const clean = joinCode.trim();
-    if (!clean) return;
-    router.push(`/room/${clean}`);
+    const raw = joinInput.trim();
+    if (!raw) return;
+
+    // Support pasting either a full room URL or just the room code
+    const match = raw.match(/\/room\/([^/?#]+)/i);
+    if (match && match[1]) {
+      try {
+        const parsed = new URL(raw);
+        router.push(`${parsed.pathname}${parsed.search}`);
+        return;
+      } catch {
+        router.push(`/room/${match[1]}`);
+        return;
+      }
+    }
+    router.push(`/room/${raw}`);
   }
 
   const cardClass =
@@ -125,27 +185,23 @@ export default function HomePage() {
       ? "text-3xl sm:text-5xl font-bold tracking-tight text-white leading-[1.15]"
       : "text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-900 leading-[1.12]";
 
-  const budgetPresets = ["1000 ₽", "1500 ₽", "2000 ₽", "3000 ₽"];
+  const budgetPresets = ["1000", "1500", "2000", "3000"];
 
   return (
     <>
-      <Navbar subtitle="Web-лаборатория" />
+      <Navbar subtitle="Обмен подарками для команды и друзей" />
 
-      <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
+      <main className="mx-auto max-w-5xl space-y-10 px-4 py-10 sm:px-6 sm:py-14">
         {/* Hero */}
         <motion.section
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35 }}
-          className="mb-12 text-center sm:text-left"
+          className="text-center sm:text-left"
         >
-          <div className="mb-4 inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-medium border border-current/15 opacity-90">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-current/15 px-3.5 py-1 text-xs font-medium opacity-90">
             <Sparkles className="h-3.5 w-3.5" />
-            <span>
-              {theme === "cyber"
-                ? "LOCAL SQLITE • ZERO TRACKING • CRYPTO SHUFFLE"
-                : "Без регистрации • Локальная SQLite • Анонимный чат"}
-            </span>
+            <span>Быстрый старт • Вишлисты • Анонимный чат</span>
           </div>
 
           <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
@@ -154,19 +210,19 @@ export default function HomePage() {
                 {theme === "cyber" ? (
                   <>
                     Тайный Санта{" "}
-                    <span className="text-emerald-400">для Web-лабы</span>
+                    <span className="text-emerald-400">без лишних хлопот</span>
                   </>
                 ) : theme === "bento" ? (
                   <>
                     Дарите подарки{" "}
                     <span className="bg-gradient-to-r from-indigo-600 to-pink-500 bg-clip-text text-transparent">
-                      без лишнего шума
+                      легко и красиво
                     </span>
                   </>
                 ) : (
                   <>
-                    Тёплый Тайный Санта{" "}
-                    <span className="italic text-[#B94A3E]">для коллег</span>
+                    Уютный Тайный Санта{" "}
+                    <span className="italic text-[#B94A3E]">для близких</span>
                   </>
                 )}
               </h1>
@@ -176,9 +232,9 @@ export default function HomePage() {
                   theme === "cyber" ? "text-slate-300" : "text-stone-600"
                 }`}
               >
-                Создайте комнату за 10 секунд, отправьте одну ссылку в рабочий
-                чат и проведите честную жеребьёвку. Пары хранятся на сервере в
-                SQLite — никто не подсмотрит в DevTools.
+                Создайте комнату за 10 секунд, отправьте ссылку в общий чат и
+                проведите честную жеребьёвку. Каждый увидит только своего
+                получателя и сможет анонимно уточнить детали подарка.
               </p>
 
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3 sm:justify-start">
@@ -196,26 +252,27 @@ export default function HomePage() {
                 >
                   <Rocket className="h-4 w-4" />
                   <span>
-                    {demoLoading
-                      ? "Создаю демо..."
-                      : "Запустить демо (5 коллег)"}
+                    {demoLoading ? "Создаю демо..." : "Попробовать демо"}
                   </span>
                 </button>
 
-                <form onSubmit={handleJoinByCode} className="flex items-center gap-2">
+                <form
+                  onSubmit={handleJoinByCode}
+                  className="flex items-center gap-2"
+                >
                   <div className="relative">
                     <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 opacity-50" />
                     <input
                       type="text"
-                      value={joinCode}
-                      onChange={(e) => setJoinCode(e.target.value)}
-                      placeholder="Код комнаты..."
-                      className={`${inputClass} w-40 pl-8 py-2`}
+                      value={joinInput}
+                      onChange={(e) => setJoinInput(e.target.value)}
+                      placeholder="Код или ссылка комнаты..."
+                      className={`${inputClass} w-52 pl-8 py-2`}
                     />
                   </div>
                   <button
                     type="submit"
-                    className={`px-3 py-2 text-xs font-medium cursor-pointer ${
+                    className={`px-3.5 py-2 text-xs font-medium cursor-pointer ${
                       theme === "cyber"
                         ? "rounded-xl border border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
                         : theme === "bento"
@@ -234,21 +291,24 @@ export default function HomePage() {
               {[
                 {
                   icon: <Lock className="h-4 w-4" />,
-                  title: "Серверная тайна",
-                  desc: "Персональные токены. Даже в Network-вкладке чужие пары скрыты.",
+                  title: "Настоящая тайна",
+                  desc: "Никто не узнает, кто кому дарит подарок — даже организатор.",
                 },
                 {
                   icon: <Shuffle className="h-4 w-4" />,
-                  title: "Честный цикл",
-                  desc: "Каждый дарит и получает ровно 1 подарок, исключая совпадения с собой.",
+                  title: "Честная жеребьёвка",
+                  desc: "Каждый дарит и получает ровно 1 подарок, без совпадений с собой.",
                 },
                 {
                   icon: <MessageSquareHeart className="h-4 w-4" />,
                   title: "Анонимный чат",
-                  desc: "Можно незаметно уточнить размер, цвет или любимый сорт кофе.",
+                  desc: "Уточните размер, любимый вкус или цвет, не раскрывая себя.",
                 },
               ].map((item) => (
-                <div key={item.title} className={`${cardClass} !p-4 flex items-start gap-3`}>
+                <div
+                  key={item.title}
+                  className={`${cardClass} !p-4 flex items-start gap-3`}
+                >
                   <div
                     className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
                       theme === "cyber"
@@ -276,25 +336,137 @@ export default function HomePage() {
           </div>
         </motion.section>
 
+        {/* Room History */}
+        <section className={cardClass}>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <History className="h-4 w-4 opacity-75" />
+              <h2
+                className={`text-lg font-bold ${
+                  theme === "cozy" ? "font-[var(--font-playfair)] text-xl" : ""
+                }`}
+              >
+                Мои комнаты
+              </h2>
+            </div>
+
+            {!user && (
+              <button
+                type="button"
+                onClick={() => openAuthModal("login")}
+                className="text-xs font-medium underline underline-offset-4 opacity-75 hover:opacity-100 cursor-pointer"
+              >
+                Войти в аккаунт, чтобы сохранять историю на всех устройствах
+              </button>
+            )}
+          </div>
+
+          {loadingHistory ? (
+            <div className="py-4 text-xs opacity-60">Загружаем историю...</div>
+          ) : historyRooms.length === 0 ? (
+            <div
+              className={`rounded-xl p-4 text-xs ${
+                theme === "cyber"
+                  ? "bg-slate-950/50 text-slate-400"
+                  : "bg-stone-100/70 text-stone-600"
+              }`}
+            >
+              У вас пока нет открытых или созданных комнат. Создайте новую ниже
+              или присоединитесь по приглашению!
+            </div>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {historyRooms.map((item) => {
+                const qs = new URLSearchParams();
+                if (item.organizerToken) qs.set("org", item.organizerToken);
+                if (item.participantToken)
+                  qs.set("token", item.participantToken);
+                const href = `/room/${item.id}${
+                  qs.toString() ? `?${qs.toString()}` : ""
+                }`;
+
+                return (
+                  <Link
+                    key={item.id}
+                    href={href}
+                    className={`group flex flex-col justify-between rounded-xl p-4 transition ${
+                      theme === "cyber"
+                        ? "border border-slate-800 bg-slate-950/60 hover:border-emerald-500/40"
+                        : theme === "bento"
+                        ? "border border-slate-200 bg-slate-50/70 hover:border-indigo-300 hover:bg-white"
+                        : "border border-stone-200 bg-[#FBF9F7] hover:border-[#B94A3E]/40"
+                    }`}
+                  >
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <span
+                          className={`px-2 py-0.5 text-[11px] font-medium ${
+                            item.status === "drawn"
+                              ? theme === "cyber"
+                                ? "rounded-md bg-emerald-500/20 text-emerald-300"
+                                : "rounded-full bg-emerald-100 text-emerald-800"
+                              : theme === "cyber"
+                              ? "rounded-md bg-amber-500/20 text-amber-300"
+                              : "rounded-full bg-amber-100 text-amber-800"
+                          }`}
+                        >
+                          {item.status === "drawn"
+                            ? "Жеребьёвка проведена"
+                            : "Набор участников"}
+                        </span>
+                        <span className="text-[11px] opacity-60">
+                          {item.role === "both"
+                            ? "Организатор и участник"
+                            : item.role === "organizer"
+                            ? "Организатор"
+                            : "Участник"}
+                        </span>
+                      </div>
+
+                      <div className="font-semibold group-hover:underline">
+                        {item.title}
+                      </div>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-3 text-xs opacity-70">
+                      <span className="inline-flex items-center gap-1">
+                        <Wallet className="h-3.5 w-3.5" />
+                        {item.budget}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Calendar className="h-3.5 w-3.5" />
+                        {item.exchangeDate}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Users className="h-3.5 w-3.5" />
+                        {item.participantCount}
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
         {/* Create Room Form */}
         <section className={cardClass}>
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2
-                className={`text-xl font-bold ${
-                  theme === "cozy" ? "font-[var(--font-playfair)] text-2xl" : ""
-                }`}
-              >
-                Создать новую комнату
-              </h2>
-              <p
-                className={`text-xs mt-1 ${
-                  theme === "cyber" ? "text-slate-400" : "text-stone-500"
-                }`}
-              >
-                Заполните параметры игры — после создания вы получите ссылку для команды
-              </p>
-            </div>
+          <div className="mb-5">
+            <h2
+              className={`text-xl font-bold ${
+                theme === "cozy" ? "font-[var(--font-playfair)] text-2xl" : ""
+              }`}
+            >
+              Создать новую комнату
+            </h2>
+            <p
+              className={`text-xs mt-1 ${
+                theme === "cyber" ? "text-slate-400" : "text-stone-500"
+              }`}
+            >
+              Задайте параметры игры — после создания получите ссылку для
+              приглашения
+            </p>
           </div>
 
           <form onSubmit={handleCreate} className="grid gap-5 md:grid-cols-2">
@@ -308,7 +480,7 @@ export default function HomePage() {
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Например: Web-лаборатория 2027"
+                  placeholder="Например: Новогодний обмен подарками"
                   className={inputClass}
                 />
               </div>
@@ -322,9 +494,9 @@ export default function HomePage() {
                     <button
                       key={preset}
                       type="button"
-                      onClick={() => setBudget(preset)}
+                      onClick={() => setBudgetAmount(preset)}
                       className={`px-3 py-1 text-xs font-medium transition cursor-pointer ${
-                        budget === preset
+                        budgetAmount === preset
                           ? theme === "cyber"
                             ? "rounded-lg bg-emerald-500 text-slate-950"
                             : theme === "bento"
@@ -337,17 +509,25 @@ export default function HomePage() {
                           : "rounded-full bg-stone-100 text-stone-700 hover:bg-stone-200"
                       }`}
                     >
-                      {preset}
+                      {preset} ₽
                     </button>
                   ))}
                 </div>
-                <input
-                  type="text"
-                  value={budget}
-                  onChange={(e) => setBudget(e.target.value)}
-                  placeholder="Свой бюджет"
-                  className={inputClass}
-                />
+                <div className="relative">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={budgetAmount}
+                    onChange={(e) =>
+                      setBudgetAmount(e.target.value.replace(/\D/g, ""))
+                    }
+                    placeholder="1500"
+                    className={`${inputClass} pr-9`}
+                  />
+                  <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold opacity-60">
+                    ₽
+                  </span>
+                </div>
               </div>
 
               <div>
@@ -379,40 +559,33 @@ export default function HomePage() {
 
               <div>
                 <label className="mb-1.5 block text-xs font-medium opacity-80">
-                  Роль / команда (необязательно)
-                </label>
-                <input
-                  type="text"
-                  value={organizerRole}
-                  onChange={(e) => setOrganizerRole(e.target.value)}
-                  placeholder="Frontend, Design, QA..."
-                  className={inputClass}
-                />
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-medium opacity-80">
                   Ваш вишлист (подсказки для Санты)
                 </label>
                 <textarea
-                  rows={2}
+                  rows={4}
                   value={organizerWishlist}
                   onChange={(e) => setOrganizerWishlist(e.target.value)}
-                  placeholder="Что бы хотелось получить (или оставьте пустым и заполните позже)"
+                  placeholder="Что бы хотелось получить (можно заполнить позже)"
                   className={inputClass}
                 />
               </div>
             </div>
 
             {error && (
-              <div className="md:col-span-2 rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-2.5 text-sm text-red-500">
+              <div className="md:col-span-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-500">
                 {error}
               </div>
             )}
 
             <div className="md:col-span-2">
-              <button type="submit" disabled={loading} className={primaryBtnClass}>
-                <span>{loading ? "Создаём комнату..." : "Создать комнату"}</span>
+              <button
+                type="submit"
+                disabled={loading}
+                className={primaryBtnClass}
+              >
+                <span>
+                  {loading ? "Создаём комнату..." : "Создать комнату"}
+                </span>
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>

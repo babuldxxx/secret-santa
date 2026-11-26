@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
 import { getDb, withTransaction } from "@/lib/db";
 import { generatePairs } from "@/lib/draw";
 
@@ -11,11 +12,19 @@ export async function POST(
     const body = await request.json();
     const organizerToken = String(body.organizerToken ?? "").trim();
 
+    const user = await getCurrentUser();
     const db = getDb();
     const room = db
-      .prepare(`SELECT id, organizer_token, status FROM rooms WHERE id = ?`)
+      .prepare(
+        `SELECT id, organizer_token, owner_user_id, status FROM rooms WHERE id = ?`
+      )
       .get(id) as unknown as
-      | { id: string; organizer_token: string; status: string }
+      | {
+          id: string;
+          organizer_token: string;
+          owner_user_id: string | null;
+          status: string;
+        }
       | undefined;
 
     if (!room) {
@@ -25,9 +34,13 @@ export async function POST(
       );
     }
 
-    if (!organizerToken || organizerToken !== room.organizer_token) {
+    const isOrg =
+      (organizerToken && organizerToken === room.organizer_token) ||
+      (user && room.owner_user_id === user.id);
+
+    if (!isOrg) {
       return NextResponse.json(
-        { error: "Недостаточно прав (нужен ключ организатора)" },
+        { error: "Недостаточно прав организатора" },
         { status: 403 }
       );
     }
