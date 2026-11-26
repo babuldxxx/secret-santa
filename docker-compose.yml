@@ -1,0 +1,11 @@
+services:
+  secret-santa:
+    build: .
+    container_name: secret-santa-weblab
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3005}:3000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - NODE_ENV=production
