@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { Gift, LogIn, LogOut, User } from "lucide-react";
-import { ThemeSwitcher, useTheme } from "./ThemeContext";
+import { SoundToggle, ThemeSwitcher, useTheme } from "./ThemeContext";
+import { triggerFeedback } from "@/lib/feedback";
 import { useAuth } from "./AuthContext";
 
 export function Navbar({ subtitle }: { subtitle?: string }) {
@@ -60,8 +61,9 @@ export function Navbar({ subtitle }: { subtitle?: string }) {
           </div>
         </Link>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <ThemeSwitcher />
+          <SoundToggle />
 
           {!loading &&
             (user ? (
@@ -91,7 +93,10 @@ export function Navbar({ subtitle }: { subtitle?: string }) {
             ) : (
               <button
                 type="button"
-                onClick={() => openAuthModal("login")}
+                onClick={() => {
+                  triggerFeedback(theme, "tap");
+                  openAuthModal("login");
+                }}
                 className={authBtnClass}
               >
                 <LogIn className="h-3.5 w-3.5" />

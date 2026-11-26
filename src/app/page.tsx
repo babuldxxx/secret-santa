@@ -20,6 +20,7 @@ import {
 import { Navbar } from "@/components/Navbar";
 import { useTheme } from "@/components/ThemeContext";
 import { useAuth } from "@/components/AuthContext";
+import { triggerFeedback } from "@/lib/feedback";
 import type { RoomHistoryItem } from "@/lib/types";
 
 export default function HomePage() {
@@ -159,24 +160,24 @@ export default function HomePage() {
 
   const cardClass =
     theme === "cyber"
-      ? "rounded-2xl border border-emerald-500/25 bg-slate-900/75 p-6 backdrop-blur-xl shadow-2xl shadow-emerald-950/30"
+      ? "rounded-2xl border border-emerald-500/25 bg-slate-900/75 p-6 backdrop-blur-xl shadow-2xl shadow-emerald-950/30 cyber-card"
       : theme === "bento"
-      ? "rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm hover:shadow-md transition-shadow"
-      : "rounded-2xl border border-stone-200/90 bg-white p-6 shadow-sm";
+      ? "rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm bento-card"
+      : "rounded-2xl border border-stone-200/90 bg-white p-6 shadow-sm cozy-card";
 
   const inputClass =
     theme === "cyber"
-      ? "w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:border-emerald-400 focus:outline-none"
+      ? "w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:border-emerald-400 focus:outline-none transition-colors"
       : theme === "bento"
-      ? "w-full rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
-      : "w-full rounded-xl border border-stone-200 bg-[#FBF9F7] px-3.5 py-2.5 text-sm text-stone-900 placeholder-stone-400 focus:border-[#B94A3E] focus:bg-white focus:outline-none";
+      ? "w-full rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none transition-all"
+      : "w-full rounded-xl border border-stone-200 bg-[#FBF9F7] px-3.5 py-2.5 text-sm text-stone-900 placeholder-stone-400 focus:border-[#B94A3E] focus:bg-white focus:outline-none transition-all";
 
   const primaryBtnClass =
     theme === "cyber"
-      ? "inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+      ? "inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer cyber-btn"
       : theme === "bento"
-      ? "inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-500 disabled:opacity-50 cursor-pointer"
-      : "inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#B94A3E] px-5 py-3 text-sm font-medium text-white shadow-sm transition hover:bg-[#a23d32] disabled:opacity-50 cursor-pointer";
+      ? "inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-3 text-sm font-semibold text-white shadow-sm disabled:opacity-50 cursor-pointer bento-btn"
+      : "inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#B94A3E] via-[#C85A53] to-[#B94A3E] px-5 py-3 text-sm font-medium text-white shadow-sm disabled:opacity-50 cursor-pointer cozy-btn";
 
   const headingClass =
     theme === "cozy"
@@ -240,14 +241,17 @@ export default function HomePage() {
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3 sm:justify-start">
                 <button
                   type="button"
-                  onClick={handleDemo}
+                  onClick={() => {
+                    triggerFeedback(theme, "tap");
+                    handleDemo();
+                  }}
                   disabled={demoLoading}
                   className={
                     theme === "cyber"
-                      ? "inline-flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-4 py-2.5 text-sm font-medium text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
+                      ? "inline-flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-4 py-2.5 text-sm font-medium text-emerald-300 hover:bg-emerald-500/20 cursor-pointer cyber-btn"
                       : theme === "bento"
-                      ? "inline-flex items-center gap-2 rounded-2xl bg-amber-400/20 border border-amber-400/40 px-4 py-2.5 text-sm font-semibold text-amber-900 hover:bg-amber-400/30 cursor-pointer"
-                      : "inline-flex items-center gap-2 rounded-full border border-[#2C4A3E]/30 bg-[#2C4A3E]/10 px-4 py-2.5 text-sm font-medium text-[#2C4A3E] hover:bg-[#2C4A3E]/15 cursor-pointer"
+                      ? "inline-flex items-center gap-2 rounded-2xl bg-amber-400/20 border border-amber-400/40 px-4 py-2.5 text-sm font-semibold text-amber-900 hover:bg-amber-400/30 cursor-pointer bento-btn"
+                      : "inline-flex items-center gap-2 rounded-full border border-[#2C4A3E]/30 bg-[#2C4A3E]/10 px-4 py-2.5 text-sm font-medium text-[#2C4A3E] hover:bg-[#2C4A3E]/15 cursor-pointer cozy-btn"
                   }
                 >
                   <Rocket className="h-4 w-4" />
@@ -494,7 +498,10 @@ export default function HomePage() {
                     <button
                       key={preset}
                       type="button"
-                      onClick={() => setBudgetAmount(preset)}
+                      onClick={() => {
+                        triggerFeedback(theme, "tap");
+                        setBudgetAmount(preset);
+                      }}
                       className={`px-3 py-1 text-xs font-medium transition cursor-pointer ${
                         budgetAmount === preset
                           ? theme === "cyber"

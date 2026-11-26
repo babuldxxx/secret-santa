@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import confetti from "canvas-confetti";
+import { QRCodeSVG } from "qrcode.react";
 import {
   Copy,
   Check,
@@ -20,10 +21,14 @@ import {
   Ban,
   Trash2,
   Hash,
+  QrCode,
+  X,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { useTheme } from "@/components/ThemeContext";
 import { useAuth } from "@/components/AuthContext";
+import { CountdownTimer } from "@/components/CountdownTimer";
+import { triggerFeedback } from "@/lib/feedback";
 import type {
   AnonymousMessage,
   MyParticipantView,
@@ -50,6 +55,7 @@ export default function RoomPage() {
   const [error, setError] = useState("");
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
 
   // Join form
   const [joinName, setJoinName] = useState("");
@@ -288,6 +294,7 @@ export default function RoomPage() {
         setError(data.error || "Не удалось провести жеребьёвку");
         return;
       }
+      triggerFeedback(theme, "success");
       confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
       await fetchRoom();
     } finally {
@@ -299,6 +306,7 @@ export default function RoomPage() {
     const activeToken = token || me?.secretToken;
     if (!activeToken) return;
     setRevealing(true);
+    triggerFeedback(theme, "success");
     confetti({ particleCount: 90, spread: 75, origin: { y: 0.55 } });
     await fetch(`/api/rooms/${roomId}/reveal`, {
       method: "POST",
@@ -348,24 +356,24 @@ export default function RoomPage() {
 
   const cardClass =
     theme === "cyber"
-      ? "rounded-2xl border border-emerald-500/25 bg-slate-900/75 p-5 backdrop-blur-xl"
+      ? "rounded-2xl border border-emerald-500/25 bg-slate-900/75 p-5 backdrop-blur-xl cyber-card"
       : theme === "bento"
-      ? "rounded-3xl border border-slate-200/90 bg-white p-5 shadow-sm"
-      : "rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm";
+      ? "rounded-3xl border border-slate-200/90 bg-white p-5 shadow-sm bento-card"
+      : "rounded-2xl border border-stone-200/90 bg-white p-5 shadow-sm cozy-card";
 
   const inputClass =
     theme === "cyber"
-      ? "w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-emerald-400 focus:outline-none"
+      ? "w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-emerald-400 focus:outline-none transition-colors"
       : theme === "bento"
-      ? "w-full rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
-      : "w-full rounded-xl border border-stone-200 bg-[#FBF9F7] px-3.5 py-2 text-sm text-stone-900 placeholder-stone-400 focus:border-[#B94A3E] focus:bg-white focus:outline-none";
+      ? "w-full rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none transition-all"
+      : "w-full rounded-xl border border-stone-200 bg-[#FBF9F7] px-3.5 py-2 text-sm text-stone-900 placeholder-stone-400 focus:border-[#B94A3E] focus:bg-white focus:outline-none transition-all";
 
   const primaryBtnClass =
     theme === "cyber"
-      ? "inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+      ? "inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer cyber-btn"
       : theme === "bento"
-      ? "inline-flex items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-50 cursor-pointer"
-      : "inline-flex items-center justify-center gap-2 rounded-full bg-[#B94A3E] px-5 py-2.5 text-sm font-medium text-white transition hover:bg-[#a23d32] disabled:opacity-50 cursor-pointer";
+      ? "inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50 cursor-pointer bento-btn"
+      : "inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#B94A3E] via-[#C85A53] to-[#B94A3E] px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50 cursor-pointer cozy-btn";
 
   if (loading) {
     return (
@@ -442,9 +450,28 @@ export default function RoomPage() {
                   Участников: <strong>{room.participantCount}</strong>
                 </span>
               </div>
+
+              <CountdownTimer exchangeDate={room.exchangeDate} />
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerFeedback(theme, "tap");
+                  setQrOpen(true);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium cursor-pointer transition ${
+                  theme === "cyber"
+                    ? "rounded-xl border border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700 cyber-btn"
+                    : theme === "bento"
+                    ? "rounded-2xl border border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100 bento-btn"
+                    : "rounded-full border border-stone-300 bg-[#FBF9F7] text-stone-800 hover:bg-stone-100 cozy-btn"
+                }`}
+              >
+                <QrCode className="h-3.5 w-3.5" />
+                <span>QR-код</span>
+              </button>
               <button
                 type="button"
                 onClick={copyRoomCode}
@@ -971,6 +998,52 @@ export default function RoomPage() {
           </div>
         </div>
       </main>
+
+      {qrOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+          onClick={() => setQrOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            className={`${cardClass} w-full max-w-sm text-center`}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-sm font-bold">QR-код для входа</h3>
+              <button
+                type="button"
+                onClick={() => setQrOpen(false)}
+                className="rounded-lg p-1 opacity-60 hover:opacity-100 cursor-pointer"
+                aria-label="Закрыть"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mx-auto inline-flex rounded-2xl bg-white p-4 shadow-sm">
+              <QRCodeSVG
+                value={
+                  typeof window !== "undefined"
+                    ? `${window.location.origin}/room/${roomId}`
+                    : roomId
+                }
+                size={200}
+                level="M"
+              />
+            </div>
+
+            <p className="mt-3 text-xs opacity-75">
+              Наведите камеру телефона, чтобы сразу открыть комнату{" "}
+              <strong>{room.title}</strong>
+            </p>
+            <div className="mt-2 text-xs font-mono opacity-60">
+              Код: {roomId}
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

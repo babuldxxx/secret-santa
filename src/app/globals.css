@@ -9,12 +9,200 @@
 
 @layer base {
   body {
-    transition: background-color 0.25s ease, color 0.25s ease;
+    transition: background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+      color 0.35s cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 
+/* ---------------- CYBER / CRT MONITOR THEME ---------------- */
 .cyber-grid {
-  background-image: linear-gradient(to right, rgba(16, 185, 129, 0.06) 1px, transparent 1px),
+  background-image: linear-gradient(
+      to right,
+      rgba(16, 185, 129, 0.06) 1px,
+      transparent 1px
+    ),
     linear-gradient(to bottom, rgba(16, 185, 129, 0.06) 1px, transparent 1px);
   background-size: 32px 32px;
+}
+
+.cyber-scanlines::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0) 0px,
+    rgba(255, 255, 255, 0) 2px,
+    rgba(0, 0, 0, 0.16) 3px,
+    rgba(0, 0, 0, 0.16) 4px
+  );
+  opacity: 0.45;
+}
+
+@keyframes crt-flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  48% {
+    opacity: 0.99;
+  }
+  50% {
+    opacity: 0.95;
+  }
+  52% {
+    opacity: 1;
+  }
+}
+
+@keyframes cyber-glitch {
+  0% {
+    transform: translate(0, 0);
+    text-shadow: none;
+  }
+  25% {
+    transform: translate(-1px, 0.5px);
+    text-shadow: 1.5px 0 rgba(34, 211, 238, 0.7), -1.5px 0 rgba(244, 63, 94, 0.6);
+  }
+  50% {
+    transform: translate(1px, -0.5px);
+    text-shadow: -1.5px 0 rgba(16, 185, 129, 0.8), 1.5px 0 rgba(34, 211, 238, 0.6);
+  }
+  75% {
+    transform: translate(-0.5px, 0);
+    text-shadow: 1px 0 rgba(16, 185, 129, 0.6);
+  }
+  100% {
+    transform: translate(0, 0);
+    text-shadow: none;
+  }
+}
+
+.cyber-card {
+  animation: crt-flicker 7s infinite;
+  transition: border-color 0.15s steps(3), box-shadow 0.15s steps(3),
+    transform 0.12s steps(2);
+}
+
+.cyber-card:hover {
+  border-color: rgba(16, 185, 129, 0.5);
+  box-shadow: 0 0 22px rgba(16, 185, 129, 0.12),
+    inset 0 0 14px rgba(34, 211, 238, 0.05);
+}
+
+.cyber-btn {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.08s steps(2), box-shadow 0.15s steps(3),
+    background-color 0.15s steps(2);
+}
+
+.cyber-btn:hover:not(:disabled) {
+  animation: cyber-glitch 0.22s steps(2);
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.35);
+}
+
+.cyber-btn:active:not(:disabled) {
+  transform: scale(0.97) translateY(1px);
+}
+
+/* ---------------- COZY / SILK SMOOTH THEME ---------------- */
+@keyframes cozy-gradient-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.cozy-card {
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.35s ease;
+}
+
+.cozy-card:hover {
+  box-shadow: 0 12px 32px -12px rgba(185, 74, 62, 0.14);
+  border-color: rgba(185, 74, 62, 0.28);
+}
+
+.cozy-btn {
+  background-size: 200% 200%;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.3s ease, background-position 0.6s ease;
+}
+
+.cozy-btn:hover:not(:disabled) {
+  background-position: 100% 50%;
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px -8px rgba(185, 74, 62, 0.45);
+}
+
+.cozy-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* ---------------- BENTO / PLAYFUL SPRING THEME ---------------- */
+.bento-card {
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.28s ease, border-color 0.25s ease;
+}
+
+.bento-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 36px -14px rgba(79, 70, 229, 0.16);
+  border-color: rgba(99, 102, 241, 0.35);
+}
+
+.bento-btn {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.25s ease;
+}
+
+.bento-btn::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(
+    110deg,
+    transparent,
+    rgba(255, 255, 255, 0.35),
+    transparent
+  );
+  transition: left 0.55s ease;
+  pointer-events: none;
+}
+
+.bento-btn:hover:not(:disabled)::after {
+  left: 140%;
+}
+
+.bento-btn:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.01);
+  box-shadow: 0 10px 25px -8px rgba(79, 70, 229, 0.45);
+}
+
+.bento-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
